@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { rim, PERIMETER, ROW_DEPTH, SECTORS, tread, type SectorId, type Point } from './layout.ts';
+import { aisleLayout, rim, PERIMETER, ROW_DEPTH, SECTORS, tread, type SectorId, type Point } from './layout.ts';
 import { MeshBatch, makeLineSegments, metal } from './mesh.ts';
 
 function surface(batch: MeshBatch, a: number, b: number, near: number, far: number, low: number, high: number, color: string) {
@@ -19,9 +19,7 @@ export function buildTerraces() {
   for (const sector of SECTORS) {
     const target = new MeshBatch(), highlight = new MeshBatch();
     for (const [start, end] of sector.sections) {
-      const size = end - start;
-      const aisleCount = Math.max(2, Math.round(size / 16));
-      const aisleStep = size / aisleCount;
+      const { count: aisleCount, step: aisleStep } = aisleLayout(start, end);
       const back = tread(sector.rows - 1);
       surface(concrete, start, end, back.depth + ROW_DEPTH, back.depth + ROW_DEPTH + 2.25, back.height, back.height, '#b4a592');
       surface(concrete, start, end, back.depth + ROW_DEPTH + 2.25, back.depth + ROW_DEPTH + 2.25, -.16, back.height, '#9f8e7c');

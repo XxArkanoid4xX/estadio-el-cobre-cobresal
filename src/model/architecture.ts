@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { MeshBatch, metal } from './mesh.ts';
-import type { Point } from './layout.ts';
+import { CABINS, SOUTH_SERVICE, type Point } from './layout.ts';
 
 function textBoard(label: string[], background: string, foreground: string, size: [number, number], position: Point, yaw: number) {
   const canvas = document.createElement('canvas');
@@ -32,8 +32,7 @@ export function buildArchitecture() {
   const copper = '#b35636', cream = '#c5b09a';
   const shadow = '#35464a';
   structures.box([-58.1,1.89,0],[3.35,4.05,88.1],'#ae9985');
-  for (const z of [-31,-16.4,0,16.4,31]) {
-    const cabinWidth = Math.abs(z) < 30 ? 9.4 : 7.7;
+  for (const {z,width:cabinWidth} of CABINS) {
     const y = Math.abs(z) < 7 ? 7.27 : 6.56;
     structures.box([-56.72,y-.78,z],[3.35,1.31,cabinWidth],copper);
     structures.box([-56.82,y+1.62,z],[3.82,.21,cabinWidth+.32],'#c17551');
@@ -74,7 +73,7 @@ export function buildArchitecture() {
   group.add(textBoard(['ESTADIO','EL COBRE'],'#ded0b6','#8c3826',[10.55,1.65],[62.34,4.15,33],Math.PI/2));
 
   // Volúmenes de servicio tras el arco, sin reproducir interiores no documentados.
-  for(const [x,z,width] of [[-20,68.8,25],[17.4,70.2,17.9]]) {
+  for(const {x,z,width} of SOUTH_SERVICE) {
     structures.box([x,1.51,z],[width,3.28,7.25],cream);
     structures.box([x,3.21,z],[width+.56,.19,7.92],'#ac755d');
     for(let i=1;i<=3;i++){

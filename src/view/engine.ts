@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Seat } from '../data/locations.ts';
 import { buildArchitecture } from '../model/architecture.ts';
 import { buildField } from '../model/field.ts';
 import { buildLandscape } from '../model/landscape.ts';
@@ -7,7 +8,7 @@ import type { SectorId } from '../model/layout.ts';
 import { buildFence, buildTerraces } from '../model/terraces.ts';
 import { createCamera, type View } from './camera.ts';
 
-export interface ViewState { view:View; light:LightMode; revision:number }
+export interface ViewState { view:View; light:LightMode; revision:number; seat:Seat|null }
 interface Events { sector:(id:SectorId)=>void; lost:()=>void }
 
 export function mountStadium(canvas:HTMLCanvasElement, callbacks:Events, initial:ViewState) {
@@ -22,7 +23,13 @@ export function mountStadium(canvas:HTMLCanvasElement, callbacks:Events, initial
   const scene=new T.Scene();
   scene.fog=new T.FogExp2('#c6c1b8',.00132);
   const mood=buildLighting(!mobile), terraces=buildTerraces();
-  scene.add(buildLandscape(),buildField(),terraces.group,buildFence(),buildArchitecture(),mood.group);
+  const seatMarker=new T.Group();
+  const pole=new T.Mesh(new T.CylinderGeometry(.048,.048,1.1,8),new T.MeshBasicMaterial({color:'#fff2d0'}));
+  const pin=new T.Mesh(new T.OctahedronGeometry(.38),new T.MeshBasicMaterial({color:'#f0bd57'}));
+  pole.position.y=.55;
+  pin.position.y=1.28;
+  seatMarker.add(pole,pin);
+  scene.add(buildLandscape(),buildField(),terraces.group,buildFence(),buildArchitecture(),mood.group,seatMarker);
 
   let frame=0, width=0, height=0, ended=false, state=initial;
   const control=createCamera(canvas,invalidate);
@@ -41,20 +48,21 @@ export function mountStadium(canvas:HTMLCanvasElement, callbacks:Events, initial
     const frameChanged=!width||Math.abs(w/h-width/height)>.19;
     width=w;height=h;
     renderer.setSize(w,h,false);
-    control.camera.aspect=w/h;
-    control.camera.updateProjectionMatrix();
-    if(frameChanged)control.go(state.view,true);
+    control.resize(w/h,state.seat);
+    if(frameChanged&&state.view!=='seat'&&!control.moving)control.go(state.view,state.seat,true);
     invalidate();
   });
   observer.observe(canvas);
 
   function update(next:ViewState){
-    if(state.revision!==next.revision)control.go(next.view);
+    if(state.revision!==next.revision)control.go(next.view,next.seat);
     if(state.light!==next.light){
       mood.setMode(next.light);
       scene.fog!.color.set(next.light==='day'?'#c6c1b8':'#202b3d');
     }
     for(const [id,marker] of terraces.highlights)marker.visible=id===next.view;
+    seatMarker.visible=next.seat!==null&&next.view!=='seat';
+    if(next.seat)seatMarker.position.set(...next.seat.position);
     state=next;
     invalidate();
   }
@@ -67,6 +75,7 @@ export function mountStadium(canvas:HTMLCanvasElement, callbacks:Events, initial
   function up(event:PointerEvent){
     const origin=start;
     start=null;
+    if(state.view==='seat')return;
     if(!origin||event.pointerId!==origin.id||Math.hypot(event.clientX-origin.x,event.clientY-origin.y)>5||control.moving)return;
     const bounds=canvas.getBoundingClientRect();
     pointer.set((event.clientX-bounds.left)*2/bounds.width-1,1-(event.clientY-bounds.top)*2/bounds.height);

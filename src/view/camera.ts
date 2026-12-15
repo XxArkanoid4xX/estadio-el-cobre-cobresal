@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SECTORS, type Point, type SectorId } from '../model/layout.ts';
+import type { Seat } from '../data/locations.ts';
+import { createSeatLook, seatPose } from './seat-camera.ts';
 
-export type View = 'overview' | 'aerial' | 'entrance' | 'pitch' | SectorId;
+export type View = 'overview' | 'aerial' | 'entrance' | 'pitch' | 'seat' | SectorId;
 export const VIEWS = [
   { id:'overview', name:'General' }, { id:'aerial', name:'Aérea' },
   { id:'entrance', name:'Acceso' }, { id:'pitch', name:'Cancha' },
@@ -41,44 +43,86 @@ export function createCamera(canvas: HTMLCanvasElement, invalidate: () => void) 
   interface Flight {
     from:T.Vector3;
     to:T.Vector3;
-    lookFrom:T.Vector3;
-    lookTo:T.Vector3;
+    rotationFrom:T.Quaternion;
+    rotationTo:T.Quaternion;
+    target:T.Vector3;
+    fovFrom:number;
+    fovTo:number;
     start:number;
     duration:number;
   }
   let flight:Flight|null=null;
-  function go(view:View, instant=false) {
-    const current=pose(view,camera.aspect);
+  let inside=false;
+  const angles=new T.Euler(0,0,0,'YXZ');
+  const look=createSeatLook(canvas,rotate,zoom);
+
+  function rotate(x:number,y:number) {
+    if(flight)return;
+    angles.setFromQuaternion(camera.quaternion,'YXZ');
+    angles.x=T.MathUtils.clamp(angles.x+y*.0048,-1.28,1.28);
+    angles.y+=x*.005;
+    angles.z=0;
+    camera.quaternion.setFromEuler(angles);
+    invalidate();
+  }
+  function setControls(target:T.Vector3) {
+    orbit.target.copy(target);
+    orbit.enabled=!inside;
+    look.setEnabled(inside);
+    if(!inside)orbit.update();
+  }
+  function go(view:View, seat:Seat|null, instant=false) {
+    const wasInside=inside;
+    const seated=view==='seat'&&seat?seatPose(seat,camera.aspect):null;
+    inside=Boolean(seated);
+    const current=seated??{...pose(view,camera.aspect),fov:44};
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const to=new T.Vector3(...current.position), lookTo=new T.Vector3(...current.target);
+    const to=new T.Vector3(...current.position),target=new T.Vector3(...current.target);
+    const destination=camera.clone();
+    destination.position.copy(to);
+    destination.lookAt(target);
+    camera.near=inside ? .08 : .35;
+    orbit.enabled=false;
+    look.setEnabled(false);
     if(instant||reduce){
       flight=null;
-      orbit.enabled=true;
       camera.position.copy(to);
-      orbit.target.copy(lookTo);
-      orbit.update();
+      camera.quaternion.copy(destination.quaternion);
+      camera.fov=current.fov;
+      camera.updateProjectionMatrix();
+      setControls(target);
     }else{
-      orbit.enabled=false;
-      flight={from:camera.position.clone(),to,lookFrom:orbit.target.clone(),lookTo,start:performance.now(),duration:760};
+      flight={
+        from:camera.position.clone(),to,rotationFrom:camera.quaternion.clone(),
+        rotationTo:destination.quaternion.clone(),target,fovFrom:camera.fov,fovTo:current.fov,
+        start:performance.now(),duration:wasInside&&inside?430:760,
+      };
     }
     invalidate();
   }
   function update(time:number) {
-    if(!flight)return orbit.update();
+    if(!flight)return !inside&&orbit.update();
     const timeFactor=T.MathUtils.clamp((time-flight.start)/flight.duration,0,1);
     const ease=timeFactor*timeFactor*(3-2*timeFactor);
     camera.position.lerpVectors(flight.from,flight.to,ease);
-    orbit.target.lerpVectors(flight.lookFrom,flight.lookTo,ease);
-    camera.lookAt(orbit.target);
+    camera.quaternion.slerpQuaternions(flight.rotationFrom,flight.rotationTo,ease);
+    camera.fov=T.MathUtils.lerp(flight.fovFrom,flight.fovTo,ease);
+    camera.updateProjectionMatrix();
     if(timeFactor===1){
-      orbit.enabled=true;
+      const {target}=flight;
       flight=null;
-      orbit.update();
+      setControls(target);
     }
     return Boolean(flight);
   }
   function zoom(factor:number){
     if(flight)return;
+    if(inside){
+      camera.fov=T.MathUtils.clamp(camera.fov*factor,30,100);
+      camera.updateProjectionMatrix();
+      invalidate();
+      return;
+    }
     const vector=camera.position.clone().sub(orbit.target);
     vector.setLength(T.MathUtils.clamp(vector.length()*factor,orbit.minDistance,orbit.maxDistance));
     camera.position.copy(orbit.target).add(vector);
@@ -93,6 +137,11 @@ export function createCamera(canvas: HTMLCanvasElement, invalidate: () => void) 
     }
     if(flight||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
     event.preventDefault();
+    if(inside){
+      rotate(event.key==='ArrowLeft'?24:event.key==='ArrowRight'?-24:0,
+        event.key==='ArrowUp'?20:event.key==='ArrowDown'?-20:0);
+      return;
+    }
     const direction=new T.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
     if(event.key==='ArrowLeft')direction.theta-=.13;
     if(event.key==='ArrowRight')direction.theta+=.13;
@@ -103,7 +152,16 @@ export function createCamera(canvas: HTMLCanvasElement, invalidate: () => void) 
     orbit.update();
     invalidate();
   }
+  function resize(aspect:number,seat:Seat|null) {
+    if(inside&&seat){
+      const nextFov=seatPose(seat,aspect).fov;
+      if(flight)flight.fovTo=nextFov;
+      else camera.fov=T.MathUtils.clamp(camera.fov*nextFov/seatPose(seat,camera.aspect).fov,30,100);
+    }
+    camera.aspect=aspect;
+    camera.updateProjectionMatrix();
+  }
   canvas.addEventListener('keydown',key);
-  return {camera,go,zoom,update,get moving(){return Boolean(flight);},
-    dispose(){canvas.removeEventListener('keydown',key);orbit.removeEventListener('change',invalidate);orbit.dispose();}};
+  return {camera,go,zoom,update,resize,get moving(){return Boolean(flight);},
+    dispose(){canvas.removeEventListener('keydown',key);look.dispose();orbit.removeEventListener('change',invalidate);orbit.dispose();}};
 }

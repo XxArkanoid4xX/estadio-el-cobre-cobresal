@@ -13,6 +13,8 @@ export const FIELD = { width: 75, length: 105 } as const;
 export const GROUND = -.18;
 export const ROW_DEPTH = .72;
 export const ROW_RISE = .35;
+export const CABINS = [-31,-16.4,0,16.4,31].map(z=>({z,width:Math.abs(z)<30?9.4:7.7}));
+export const SOUTH_SERVICE = [{x:-20,z:68.8,width:25},{x:17.4,z:70.2,width:17.9}];
 const X = 29, Z = 45, RADIUS = 16.85;
 const arc = Math.PI * RADIUS / 2;
 const length = Z * 2;
@@ -50,6 +52,11 @@ export function rim(station: number, depth: number, height: number): Point {
   if (s < width) return [-X + s, height, Z + r];
   s -= width;
   return [X + r * Math.sin(s / RADIUS), height, Z + r * Math.cos(s / RADIUS)];
+}
+
+export function aisleLayout(start: number, end: number) {
+  const count = Math.max(2, Math.round((end - start) / 16));
+  return { count, step: (end - start) / count };
 }
 
 export function tread(row: number) {

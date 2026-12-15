@@ -4,10 +4,11 @@ import { ArrowDown, ArrowUpRight, CircleHelp, MapPin, Menu, X } from 'lucide-rea
 import { Viewer } from './ui/Viewer.tsx';
 import { Archive } from './ui/Archive.tsx';
 import './style.css';
+import './ui/seat-plan.css';
 
 const club='https://cdcobresal.cl/';
 const anniversary=club+'2025/05/09/cobresal-celebro-su-46-aniversario-con-identidad-comunidad-e-historia/';
-const links=[['#explorador','Explorar'],['#historia','Historia'],['#galeria','Galería']] as const;
+const links=[['#explorador','Asientos'],['#historia','Historia'],['#galeria','Galería']] as const;
 const facts=[
   ['1 jun 1980','Inauguración'], ['11.240','Capacidad de referencia'],
   ['105 × 75 m','Medidas históricas de cancha'], ['Césped natural','Superficie'], ['Mario Recordón','Arquitecto'], ['Codelco','Propietario'],
@@ -27,7 +28,7 @@ function App(){
   const help=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
   return <>
-    <a className="skip" href="#explorador">Ir al explorador 3D</a>
+    <a className="skip" href="#explorador">Ir al selector de asientos</a>
     <header className="topbar"><div className="shell nav-row">
       <Identity/>
       <button className="menu" aria-label={open?'Cerrar menú':'Abrir menú'} aria-controls="navigation" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?<X size={21}/>:<Menu size={21}/>}</button>
@@ -40,8 +41,8 @@ function App(){
       <section className="intro" aria-labelledby="title">
         <div><p className="eyebrow location"><MapPin size={15} aria-hidden="true"/>El Salvador, Región de Atacama</p>
           <h1 id="title">Estadio El Cobre<span>.</span></h1><p className="intro-club">Club de Deportes Cobresal</p></div>
-        <div className="intro-side"><p>Recorre en 3D la casa de Cobresal, entre las graderías y los cerros del campamento minero.</p>
-          <a href="#explorador" className="button primary">Explorar estadio <ArrowDown size={17} aria-hidden="true"/></a></div>
+        <div className="intro-side"><p>Elige un asiento y mira la cancha desde su ubicación en la reconstrucción 3D de la casa de Cobresal.</p>
+          <a href="#explorador" className="button primary">Encontrar mi asiento <ArrowDown size={17} aria-hidden="true"/></a></div>
       </section>
       <Viewer/>
       <section className="facts" id="ficha" aria-labelledby="facts-title">
@@ -74,6 +75,7 @@ function App(){
         <li>Usa la rueda, pellizca o pulsa los botones de acercar y alejar.</li>
         <li>Arrastra con el botón derecho o desplaza dos dedos juntos para mover el encuadre.</li>
         <li>Selecciona una tribuna en el modelo o en la lista para acercarte a ella.</li>
+        <li>En el plano, elige sector, fila y asiento. La cámara se instala en esa localidad y puedes mirar alrededor sin salir de ella.</li>
       </ul>
     </dialog>
   </>;

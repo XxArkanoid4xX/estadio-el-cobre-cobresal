@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { chromium,devices } from 'playwright';
 import { PerspectiveCamera,Vector3 } from 'three';
@@ -24,6 +25,10 @@ async function open(context){
   await page.evaluate(()=>document.fonts.ready);
   await frame(page);
   return {page,stage,canvas:page.locator('canvas')};
+}
+async function rendered(canvas,maskControls=true){
+  const screenshot=maskControls?await canvas.screenshot({style:'.stage .hud-top,.stage .hud-bottom,.stage .camera-tools { visibility:hidden!important; } .stage canvas { outline:none!important; }'}):await canvas.screenshot();
+  return createHash('sha256').update(screenshot).digest('hex');
 }
 async function save(locator,name){
   if(evidence)await locator.screenshot({path:evidence+'/'+name+'.png'});
@@ -108,6 +113,59 @@ try {
   await dialog.getByRole('img').evaluate(image=>image.decode());
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'Plano',exact:true}).click();
+  await page.getByRole('button',{name:/^Principal en el plano/}).click();
+  await page.getByLabel('Sector',{exact:true}).selectOption('P-B02');
+  await page.getByLabel('Fila',{exact:true}).selectOption('1');
+  await save(page.locator('.seat-plan'),'plano');
+  await page.getByRole('button',{name:'Asiento 7',exact:true}).click();
+  assert.equal(await stage.getAttribute('data-view'),'seat');
+  assert.match(await page.locator('.seat-summary').innerText(),/P-B02-F01-A07/);
+  await frame(page);
+  const seatLow=await rendered(canvas);
+  await save(stage,'asiento-bajo');
+
+  await canvas.focus();
+  await page.keyboard.press('ArrowRight');
+  await frame(page);
+  const turned=await rendered(canvas);
+  assert.notDeepEqual(turned,seatLow,'giro en primera persona');
+  await page.getByRole('button',{name:'Acercar',exact:true}).click();
+  await frame(page);
+  const zoomed=await rendered(canvas);
+  assert.notEqual(zoomed,turned,'zoom en primera persona');
+  await page.getByRole('button',{name:'Restablecer cámara'}).click();
+  await frame(page);
+  assert.notEqual(await rendered(canvas),zoomed,'restablecer cambia el encuadre');
+  assert.match(await page.locator('.seat-summary').innerText(),/P-B02-F01-A07/);
+  await page.getByRole('button',{name:'Asiento siguiente',exact:true}).click();
+  await frame(page);
+  assert.match(await page.locator('.seat-summary').innerText(),/P-B02-F01-A08/);
+  assert.notDeepEqual(await rendered(canvas),seatLow,'perspectiva distinta en la misma fila');
+
+  await page.getByRole('button',{name:'Volver al plano',exact:true}).click();
+  assert.equal(await stage.getAttribute('data-view'),'aerial');
+  assert.equal(await page.getByLabel('Fila',{exact:true}).inputValue(),'1');
+  assert.equal(await page.getByRole('button',{name:'Asiento 8',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByLabel('Fila',{exact:true}).selectOption('10');
+  await page.getByRole('button',{name:'Asiento 7',exact:true}).click();
+  await frame(page);
+  assert.match(await page.locator('.seat-summary').innerText(),/P-B02-F10-A07/);
+  const seatHigh=await rendered(canvas);
+  assert.notDeepEqual(seatHigh,seatLow,'distinta altura y distancia');
+  await save(stage,'asiento-alto');
+
+  await page.getByRole('button',{name:'Cambiar asiento',exact:true}).click();
+  await page.getByLabel('Buscar por código').fill('N-B01-F99-A09');
+  await page.getByRole('button',{name:'Buscar asiento',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'No encontramos ese asiento'}).waitFor();
+  await page.getByLabel('Buscar por código').fill(' n b2 f4 a7 ');
+  await page.getByRole('button',{name:'Buscar asiento',exact:true}).click();
+  assert.equal(await stage.getAttribute('data-view'),'seat');
+  assert.match(await page.locator('.seat-summary').innerText(),/N-B02-F04-A07/);
+  await frame(page);
+  assert.notDeepEqual(await rendered(canvas),seatHigh,'tribuna distinta');
+  await save(stage,'asiento-norte');
   await desktop.close();
 
   const tablet=await browser.newContext({...devices['iPad (gen 7)'],reducedMotion:'reduce'});
@@ -121,6 +179,7 @@ try {
   const phone=await open(mobile);
   await size(phone.page);
   await save(phone.stage,'movil');
+  await phone.canvas.scrollIntoViewIfNeeded();
   const touch=await mobile.newCDPSession(phone.page), bounds=await phone.canvas.boundingBox();
   const x=Math.round(bounds.x+bounds.width*.45),y=Math.round(bounds.y+bounds.height*.47);
   const beforeTouch=await phone.canvas.screenshot();
@@ -136,6 +195,26 @@ try {
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await frame(phone.page);
   assert.notDeepEqual(await phone.canvas.screenshot(),afterTouch,'zoom táctil');
+  await phone.page.getByRole('button',{name:'Plano',exact:true}).tap();
+  await phone.page.getByRole('button',{name:/^Andes en el plano/}).tap();
+  await phone.page.getByLabel('Sector',{exact:true}).selectOption('A-B02');
+  await phone.page.getByLabel('Fila',{exact:true}).selectOption('6');
+  await phone.page.getByRole('button',{name:'Asiento 9',exact:true}).tap();
+  assert.equal(await phone.stage.getAttribute('data-view'),'seat');
+  await size(phone.page);
+  await save(phone.stage,'asiento-movil');
+  await phone.canvas.scrollIntoViewIfNeeded();
+  const seatBox=await phone.canvas.boundingBox();
+  const seatX=Math.round(seatBox.x+seatBox.width*.43),seatY=Math.round(seatBox.y+seatBox.height*.42);
+  const mobileSeat=await rendered(phone.canvas,false);
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:seatX,y:seatY}]});
+  for(let i=1;i<=5;i++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:seatX+i*5,y:seatY+i}]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await frame(phone.page);
+  assert.notDeepEqual(await rendered(phone.canvas,false),mobileSeat,'giro táctil desde el asiento');
+  await phone.page.getByRole('button',{name:'Volver al plano',exact:true}).tap();
+  assert.equal(await phone.stage.getAttribute('data-view'),'aerial');
+  assert.equal(await phone.page.getByRole('button',{name:'Asiento 9',exact:true}).getAttribute('aria-pressed'),'true');
   await phone.page.getByRole('button',{name:'Abrir menú'}).tap();
   await phone.page.getByRole('navigation').getByRole('link',{name:'Galería'}).tap();
   assert.ok(phone.page.url().endsWith('#galeria'));
@@ -154,7 +233,7 @@ try {
   await nonWebgl.getByRole('button',{name:'Reintentar'}).waitFor();
   await fallback.close();
   assert.deepEqual(errors,[],'sin errores de página, red ni consola en WebGL');
-  console.log('WebGL, vistas, tribuna por clic, iluminación, controles, táctil, galería y alternativa sin WebGL verificados.');
+  console.log('WebGL, selección y búsqueda de asientos, perspectivas distintas, regreso al plano, controles de teclado y táctiles, galería y alternativa sin WebGL verificados.');
 } finally {
   await browser.close();
 }
