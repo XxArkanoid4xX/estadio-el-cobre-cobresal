@@ -8,7 +8,7 @@ Abre «Plano», elige una tribuna en el mapa, selecciona sector y fila y pulsa u
 
 - **Documentado.** Cobresal confirma las denominaciones Sergio Salgado y Ever Cantero. La denominación Galería Andes consta en publicaciones de venta. Las categorías de acceso para locales y visitantes pueden variar en cada encuentro.
 - **Referencial.** Los sectores del plano siguen los pasillos del modelo, las filas siguen las gradas y cada posición se distribuye sobre las bancas. Los códigos identifican puntos del visor. Para confirmar una localidad de un evento, consulta la distribución publicada por la organización.
-- **Cámara.** Se sitúa 1,05 m sobre la superficie de la banca, con orientación inicial hacia el centro del campo. Girar modifica la orientación y el zoom modifica el campo visual, ambos con el mismo punto de observación. Las vallas, bancas técnicas, barandas, graderías y estructuras de la escena aparecen en la perspectiva cuando quedan delante de la cámara. Las cabinas y volúmenes de servicio se excluyen de la distribución de puntos. La geometría y posibles obstrucciones reales requieren planos o medición en terreno.
+- **Cámara.** Se sitúa 0,79 m sobre la superficie de la banca, con orientación inicial hacia el centro del campo. Girar modifica la orientación y el zoom modifica el campo visual, ambos con el mismo punto de observación. Las vallas, bancas técnicas, barandas, graderías y estructuras de la escena aparecen en la perspectiva cuando quedan delante de la cámara. Las cabinas y volúmenes de servicio se excluyen de la distribución de puntos. La geometría y posibles obstrucciones reales requieren planos o medición en terreno.
 
 La geometría del anillo, las alturas y los pasillos se comparten entre el modelo y el catálogo referencial. `src/data/locations.ts` genera las localidades y resuelve sus códigos. `src/ui/SeatPlan.tsx` presenta el selector y `src/view/seat-camera.ts` calcula la posición y gestos de la cámara en primera persona.
 
@@ -48,3 +48,9 @@ npm run preview -- --port 4191
 ```
 
 Con Chromium de Playwright instalado, `npm run test:browser` comprueba la compilación servida localmente. Se puede definir `COBRE_URL` para apuntar a otro despliegue y `COBRE_EVIDENCE` para guardar capturas. Los parámetros de compilación para Vercel están en `vercel.json`.
+
+## Luz del partido y alrededores
+
+El simulador calcula la posición solar con SunCalc y la hora civil de Chile. Su eje de cancha utiliza una orientación cartográfica aproximada de 1,0° respecto al norte geográfico. La exposición individual cruza la geometría de la escena a la altura de ojos. Dos proyectores de referencia aportan sombras y el resto completa la cobertura visual. La intensidad es ilustrativa. [Cancha en OpenStreetMap](https://www.openstreetmap.org/way/89699131).
+
+La altura de ojos se referencia a la superficie de una banca, con 0,79 m de altura de una persona sentada. [Referencias antropométricas](https://openspecengineering.com/anthropometric-data). La conexión con el barrio se aprecia en los primeros tramos de calzada, vereda y el cruce del acceso. [Contexto de Codelco](https://www.youtube.com/watch?v=djRzEOQ8Eoc).

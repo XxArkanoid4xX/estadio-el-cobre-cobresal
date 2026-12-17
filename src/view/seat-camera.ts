@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { Seat } from '../data/locations.ts';
 import type { Point } from '../model/layout.ts';
 
-export const SEATED_EYE_HEIGHT = 1.05;
+export const SEATED_EYE_HEIGHT = .79;
 
 export function seatPose(seat: Seat, aspect: number) {
   const [x, y, z] = seat.position;

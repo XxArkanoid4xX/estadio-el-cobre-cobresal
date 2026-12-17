@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { currentMatchTime, readSun, type MatchTime, type SolarReading } from '../model/solar.ts';
+import { SolarControls } from './SolarControls.tsx';
 import { ArrowLeft, ArrowUpRight, Compass, Expand, Grid2X2, Minus, Moon, Plus, RotateCcw, Sun } from 'lucide-react';
 import { seatDistance, seatsInRow, type Block, type Seat } from '../data/locations.ts';
 import { SeatPlan, type PlanSelection } from './SeatPlan.tsx';
@@ -25,6 +27,17 @@ export function Viewer() {
   const liveState=useRef(state);
   const [status,setStatus]=useState<'loading'|'ready'|'unavailable'>('loading');
   const [attempt,setAttempt]=useState(0);
+  const [clock, setClock] = useState<MatchTime | null>(null);
+  const sun = useMemo(() => clock ? readSun(clock) : null, [clock]);
+  const [sample, setSample] = useState<{ sun: SolarReading; seat: string; exposure?: string }>();
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const request = requestAnimationFrame(() => {
+      const exposure = engine.current?.setSolar(sun ?? undefined, state.seat);
+      if (sun && state.seat) setSample({ sun, seat: state.seat.id, exposure });
+    });
+    return () => cancelAnimationFrame(request);
+  }, [status, state.seat, sun]);
   const active=SECTORS.find(sector=>sector.id===state.view);
   const selected=state.seat;
   const rowSeats=selected&&state.view==='seat'?seatsInRow(selected.block,selected.row):[];
@@ -96,7 +109,7 @@ export function Viewer() {
         <SeatPlan selection={selection} selected={state.seat} onStand={selectStand} onBlock={selectBlock} onRow={selectRow} onSeat={showSeat}/>
       </div>
       <div className="viewer-column">
-      <div className="stage" ref={host} data-render={status} data-view={state.view} data-light={state.light}>
+      <div className="stage" ref={host} data-render={status} data-view={state.view} data-light={sun ? (sun.altitude < -4 ? 'night' : 'day') : state.light}>
       <canvas key={attempt} ref={canvas} tabIndex={status==='ready'?0:-1} aria-label={
         state.view==='seat'?'Perspectiva 3D de la localidad. Arrastra o usa las flechas para mirar alrededor.':
           'Modelo 3D del Estadio El Cobre. Arrastra para girar, pellizca o usa la rueda para acercar.'}/>
@@ -108,10 +121,12 @@ export function Viewer() {
       <div className="hud-top">
         <span className="hud-label" aria-live="polite"><Compass size={16} aria-hidden="true"/>{title[state.view]}</span>
         <div className="hud-group lights" aria-label="Iluminación">
-          <button aria-label="Iluminación diurna" title="Día" aria-pressed={state.light==='day'} onClick={()=>setState(current=>({...current,light:'day'}))}><Sun size={17}/></button>
-          <button aria-label="Iluminación nocturna" title="Noche" aria-pressed={state.light==='night'} onClick={()=>setState(current=>({...current,light:'night'}))}><Moon size={16}/></button>
+          <button aria-label="Iluminación diurna" title="Día" aria-pressed={!clock && state.light==='day'} onClick={() => { setClock(null); setState(current=>({...current,light:'day'})); }}><Sun size={17}/></button>
+          <button aria-label="Iluminación nocturna" title="Noche" aria-pressed={!clock && state.light==='night'} onClick={() => { setClock(null); setState(current=>({...current,light:'night'})); }}><Moon size={16}/></button>
         </div>
       </div>
+    <SolarControls clock={clock} reading={sun} change={setClock} current={currentMatchTime} seatCode={state.seat?.id}
+      exposure={sample?.sun === sun && sample?.seat === state.seat?.id ? sample?.exposure : undefined} />
       <div className="hud-group camera-tools" aria-label="Controles de cámara">
         <button aria-label="Acercar" title="Acercar" disabled={status!=='ready'} onClick={()=>engine.current?.zoom(.83)}><Plus size={19}/></button>
         <button aria-label="Alejar" title="Alejar" disabled={status!=='ready'} onClick={()=>engine.current?.zoom(1.2)}><Minus size={19}/></button>
